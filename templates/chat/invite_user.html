@@ -1,0 +1,150 @@
+{% extends 'base.html' %}
+
+{% block title %}Invite Users - {{ room.name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .user-search-results {
+        max-height: 300px;
+        overflow-y: auto;
+        border: 1px solid #ddd;
+        border-radius: 10px;
+        margin-top: 10px;
+    }
+    .user-item {
+        padding: 10px 15px;
+        border-bottom: 1px solid #eee;
+        cursor: pointer;
+        transition: background-color 0.2s;
+    }
+    .user-item:hover {
+        background-color: #f8f9fa;
+    }
+    .user-item.selected {
+        background-color: #e3f2fd;
+        border-left: 4px solid #2196f3;
+    }
+    .search-loading {
+        text-align: center;
+        padding: 20px;
+        color: #666;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card">
+            <div class="card-body p-5">
+                <div class="text-center mb-4">
+                    <i class="fas fa-user-plus fa-3x text-primary mb-3"></i>
+                    <h2 class="card-title">Invite Users to {{ room.name }}</h2>
+                    <p class="text-muted">Search and invite users to join this room</p>
+                </div>
+                
+                <form method="post" id="invite-form">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label for="user-search" class="form-label">
+                            <i class="fas fa-search"></i> Search Users
+                        </label>
+                        <input type="text" id="user-search" class="form-control" 
+                               placeholder="Type username to search..." autocomplete="off">
+                        <div id="search-results" class="user-search-results" style="display: none;"></div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="selected-user" class="form-label">
+                            <i class="fas fa-user"></i> Selected User
+                        </label>
+                        <input type="text" id="selected-user" class="form-control" readonly 
+                               placeholder="Select a user from search results">
+                        <input type="hidden" name="user_id" id="user-id">
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label for="message" class="form-label">
+                            <i class="fas fa-comment"></i> Invitation Message (Optional)
+                        </label>
+                        <textarea name="message" class="form-control" id="message" rows="3" 
+                                  placeholder="Add a personal message to your invitation..."></textarea>
+                    </div>
+                    
+                    <div class="d-flex gap-2">
+                        <a href="{% url 'chat:room_detail' room.id %}" class="btn btn-outline-secondary flex-fill">
+                            <i class="fas fa-arrow-left"></i> Cancel
+                        </a>
+                        <button type="submit" class="btn btn-primary flex-fill" id="invite-btn" disabled>
+                            <i class="fas fa-paper-plane"></i> Send Invitation
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const searchInput = document.getElementById('user-search');
+    const searchResults = document.getElementById('search-results');
+    const selectedUserInput = document.getElementById('selected-user');
+    const userIdInput = document.getElementById('user-id');
+    const inviteBtn = document.getElementById('invite-btn');
+    let searchTimeout;
+
+    searchInput.addEventListener('input', function() {
+        clearTimeout(searchTimeout);
+        const query = this.value.trim();
+        
+        if (query.length < 2) {
+            searchResults.style.display = 'none';
+            return;
+        }
+        
+        searchTimeout = setTimeout(() => {
+            fetch(`{% url 'chat:search_users' %}?q=${encodeURIComponent(query)}`)
+                .then(response => response.json())
+                .then(data => {
+                    searchResults.innerHTML = '';
+                    
+                    if (data.users.length === 0) {
+                        searchResults.innerHTML = '<div class="search-loading">No users found</div>';
+                    } else {
+                        data.users.forEach(user => {
+                            const userDiv = document.createElement('div');
+                            userDiv.className = 'user-item';
+                            userDiv.textContent = user.username;
+                            userDiv.onclick = () => selectUser(user);
+                            searchResults.appendChild(userDiv);
+                        });
+                    }
+                    
+                    searchResults.style.display = 'block';
+                })
+                .catch(error => {
+                    console.error('Error searching users:', error);
+                    searchResults.innerHTML = '<div class="search-loading">Error searching users</div>';
+                    searchResults.style.display = 'block';
+                });
+        }, 300);
+    });
+
+    function selectUser(user) {
+        selectedUserInput.value = user.username;
+        userIdInput.value = user.id;
+        searchResults.style.display = 'none';
+        searchInput.value = '';
+        inviteBtn.disabled = false;
+    }
+
+    // Hide search results when clicking outside
+    document.addEventListener('click', function(e) {
+        if (!searchInput.contains(e.target) && !searchResults.contains(e.target)) {
+            searchResults.style.display = 'none';
+        }
+    });
+</script>
+{% endblock %}
